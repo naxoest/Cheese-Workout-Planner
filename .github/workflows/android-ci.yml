@@ -3,9 +3,14 @@ name: Android CI & APK Build
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'v1.apk'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
@@ -45,3 +50,16 @@ jobs:
           name: cheese-wp-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publicar v1.apk actualizado en main para OTA
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          git checkout -- gradle.properties gradle/gradle-daemon-jvm.properties
+          cp app/build/outputs/apk/debug/app-debug.apk v1.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add v1.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): actualizar v1.apk desde GitHub Actions [skip ci]"
+            git push origin main
+          fi

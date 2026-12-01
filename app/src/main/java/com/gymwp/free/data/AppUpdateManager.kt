@@ -19,9 +19,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class RemoteVersionInfo(
-    val versionCode: Int = 201,
-    val versionName: String = "2.1.0",
-    val apkUrl: String = "https://raw.githubusercontent.com/naxoest/GymWP-Free/main/v1.apk",
+    val versionCode: Int = 211,
+    val versionName: String = "2.11.0",
+    val apkUrl: String = "https://raw.githubusercontent.com/naxoest/Cheese-Workout-Planner/main/v1.apk",
     val releaseNotes: String = ""
 )
 
@@ -37,7 +37,7 @@ sealed class AppUpdateState {
 
 object AppUpdateManager {
 
-    private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/naxoest/GymWP-Free/main/version.json"
+    private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/naxoest/Cheese-Workout-Planner/main/version.json"
     private const val CHANNEL_ID = "cheese_wp_app_updates"
     private const val REST_CHANNEL_ID = "cheese_wp_rest_timer"
     private const val NOTIFICATION_ID = 9001

@@ -1,6 +1,6 @@
 {
-  "versionCode": 210,
-  "versionName": "2.10.0",
-  "apkUrl": "https://raw.githubusercontent.com/naxoest/GymWP-Free/main/v1.apk",
-  "releaseNotes": "• Rutinas minimizadas al entrar a Entrenar: ahora los días se muestran cerrados por defecto y tú abres el día que quieras entrenar.\n• Autoguardado continuo del entrenamiento en curso: si sales de la aplicación por un rato, tu entrenamiento se mantiene abierto conservando las series marcadas, pesos y tiempo.\n• Edición de entrenamientos finalizados: ahora puedes editar cualquier sesión del historial si olvidaste marcar series, ajustar pesos o agregar algún ejercicio.\n• Ordenar manteniendo presionado: mantén apretado un ejercicio y arrástralo al lugar que prefieras sin botones adicionales.\n• Compartir e importar rutinas directamente como archivo (.json).\n• 17 sonidos de notificación seleccionables y compatibilidad de audio reforzada para distintos modelos Android (incluyendo Samsung y Motorola)."
+  "versionCode": 211,
+  "versionName": "2.11.0",
+  "apkUrl": "https://raw.githubusercontent.com/naxoest/Cheese-Workout-Planner/main/v1.apk",
+  "releaseNotes": "• Edición Especial de Navidad: nuevo diseño festivo obligatorio con paleta navideña, guirnalda animada, nieve sutil y logo con gorrito de Navidad (vuelve automáticamente a tu tema al finalizar las fiestas).\n• Nuevo selector visual de grupos musculares estilo anatómico en Ejercicios, Añadir Ejercicio y creación de ejercicios propios (manteniendo filtros de equipamiento en texto).\n• Eliminación completa de la sección Planes para una navegación más limpia y directa.\n• Optimización de memoria y rendimiento en la carga de GIFs y listas de ejercicios."
 }
