@@ -8,6 +8,32 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import java.util.Calendar
+
+object ChristmasThemeConfig {
+    /**
+     * Activa el tema navideño obligatorio durante la temporada festiva.
+     * Vuelve automáticamente a la normalidad al terminar la Navidad (después del 6 de enero).
+     */
+    const val ENABLED: Boolean = true
+
+    fun isChristmasSeason(calendar: Calendar = Calendar.getInstance()): Boolean {
+        if (!ENABLED) return false
+        val month = calendar.get(Calendar.MONTH)
+        val day = calendar.get(Calendar.DAY_OF_MONTH)
+        return (month == Calendar.NOVEMBER && day >= 25) ||
+            month == Calendar.DECEMBER ||
+            (month == Calendar.JANUARY && day <= 6)
+    }
+
+    fun effectiveTheme(userSavedTheme: AppThemeOption): AppThemeOption =
+        if (isChristmasSeason()) AppThemeOption.CHRISTMAS else userSavedTheme
+}
+
+val ChristmasRed = Color(0xFFE53935)
+val ChristmasGold = Color(0xFFFFCA28)
+val ChristmasPine = Color(0xFF2E7D32)
+val ChristmasSnow = Color(0xFFF5FAFF)
 
 enum class AppThemeOption(
     val id: String,
@@ -16,7 +42,8 @@ enum class AppThemeOption(
     val previewPrimary: Color,
     val previewSecondary: Color,
     val previewBg: Color,
-    val isLight: Boolean
+    val isLight: Boolean,
+    val isSeasonalOnly: Boolean = false
 ) {
     ORANGE_RED(
         id = "orange_red",
@@ -62,11 +89,24 @@ enum class AppThemeOption(
         previewSecondary = Color(0xFFD84315),
         previewBg = Color(0xFFF5F6F9),
         isLight = true
+    ),
+    CHRISTMAS(
+        id = "christmas",
+        displayName = "Edición Navidad",
+        subtitle = "Rojo festivo, pino invernal y dorado",
+        previewPrimary = Color(0xFFE53935),
+        previewSecondary = Color(0xFFFFCA28),
+        previewBg = Color(0xFF0B1712),
+        isLight = false,
+        isSeasonalOnly = true
     );
 
     companion object {
+        val selectableEntries: List<AppThemeOption>
+            get() = entries.filterNot { it.isSeasonalOnly }
+
         fun fromId(id: String?): AppThemeOption =
-            entries.firstOrNull { it.id == id } ?: ORANGE_RED
+            selectableEntries.firstOrNull { it.id == id } ?: ORANGE_RED
     }
 }
 
@@ -144,6 +184,18 @@ private fun paletteFor(theme: AppThemeOption): GymPalette = when (theme) {
         textSecondary = Color(0xFF5A606D),
         isLight = true
     )
+    AppThemeOption.CHRISTMAS -> GymPalette(
+        primary = Color(0xFFE53935),
+        primaryDark = Color(0xFFB71C1C),
+        onPrimary = Color.White,
+        secondary = Color(0xFFFFCA28),
+        background = Color(0xFF0B1712),
+        card = Color(0xFF13261D),
+        surfaceElevated = Color(0xFF1D362A),
+        textPrimary = Color(0xFFFDFBF7),
+        textSecondary = Color(0xFFC5DBD0),
+        isLight = false
+    )
 }
 
 val LocalGymPalette = staticCompositionLocalOf { paletteFor(AppThemeOption.ORANGE_RED) }
@@ -211,7 +263,8 @@ fun GymWpTheme(
     themeOption: AppThemeOption = AppThemeOption.ORANGE_RED,
     content: @Composable () -> Unit
 ) {
-    val palette = paletteFor(themeOption)
+    val resolvedTheme = ChristmasThemeConfig.effectiveTheme(themeOption)
+    val palette = paletteFor(resolvedTheme)
     val colorScheme = if (palette.isLight) {
         lightColorScheme(
             primary = palette.primary,
