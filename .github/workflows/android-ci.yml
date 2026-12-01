@@ -41,21 +41,37 @@ jobs:
       - name: Ejecutar pruebas unitarias
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Compilar APK Debug
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Compilar APK (Release firmado si existen Secrets, o Debug)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Keystore detectado en GitHub Secrets: compilando APK Release firmado..."
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            ./gradlew assembleRelease --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/cheese-wp.apk"
+          else
+            echo "Sin KEYSTORE_BASE64 en Secrets: compilando APK Debug..."
+            ./gradlew assembleDebug --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/cheese-wp.apk"
+          fi
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: cheese-wp-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: cheese-wp-apk
+          path: ${{ runner.temp }}/cheese-wp.apk
           retention-days: 30
 
       - name: Publicar v1.apk actualizado en main para OTA
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           git checkout -- gradle.properties gradle/gradle-daemon-jvm.properties
-          cp app/build/outputs/apk/debug/app-debug.apk v1.apk
+          cp "$RUNNER_TEMP/cheese-wp.apk" v1.apk
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add v1.apk
