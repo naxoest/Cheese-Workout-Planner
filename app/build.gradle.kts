@@ -73,6 +73,13 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
 
-    // Gson for reading seeded exercises_es.json and prebuilt_plans_es.json
+    // Gson for reading seeded exercises_es.json
     implementation("com.google.code.gson:gson:2.11.0")
+
+    // Unit & Compose UI Testing
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.11.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
