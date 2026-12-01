@@ -16,8 +16,13 @@ jobs:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
 
+      - name: Limpiar rutas de JDK locales de Windows para CI
+        run: |
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
+          rm -f gradle/gradle-daemon-jvm.properties
+
       - name: Configurar JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -29,10 +34,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Ejecutar pruebas unitarias
-        run: ./gradlew testDebugUnitTest -Dorg.gradle.java.home="$JAVA_HOME" --stacktrace
+        run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Compilar APK Debug
-        run: ./gradlew assembleDebug -Dorg.gradle.java.home="$JAVA_HOME" --stacktrace
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
