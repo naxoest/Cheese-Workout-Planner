@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -27,13 +28,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gymwp.free.ui.GymWpViewModel
 import com.gymwp.free.ui.components.AppUpdateDialogIfNeeded
+import com.gymwp.free.ui.components.ChristmasGarlandStrip
+import com.gymwp.free.ui.components.ChristmasSnowfallOverlay
 import com.gymwp.free.ui.screens.*
+import com.gymwp.free.ui.theme.ChristmasGold
+import com.gymwp.free.ui.theme.ChristmasThemeConfig
 import com.gymwp.free.ui.theme.GymCardBg
 import com.gymwp.free.ui.theme.GymDarkBg
 import com.gymwp.free.ui.theme.GymOrange
@@ -41,9 +47,8 @@ import com.gymwp.free.ui.theme.GymTextPrimary
 import com.gymwp.free.ui.theme.GymTextSecondary
 import com.gymwp.free.ui.theme.GymWpTheme
 
-private enum class BottomNavTab(val label: String, val icon: ImageVector) {
+internal enum class BottomNavTab(val label: String, val icon: ImageVector) {
     HOME("Entrenar", Icons.Default.FitnessCenter),
-    EXPLORE("Planes", Icons.Default.Explore),
     FATIGUE("Fatiga", Icons.Default.AccessibilityNew),
     EXERCISES("Ejercicios", Icons.Default.Insights),
     BODY("Mi Cuerpo", Icons.Default.MonitorWeight),
@@ -56,8 +61,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: GymWpViewModel = viewModel()
             val selectedTheme by vm.selectedTheme.collectAsState()
+            val isChristmasSeason = remember { ChristmasThemeConfig.isChristmasSeason() }
+            val effectiveTheme = ChristmasThemeConfig.effectiveTheme(selectedTheme)
 
-            GymWpTheme(themeOption = selectedTheme) {
+            GymWpTheme(themeOption = effectiveTheme) {
                 val context = LocalContext.current
                 val view = LocalView.current
                 val bgArgb = GymDarkBg.toArgb()
@@ -71,8 +78,8 @@ class MainActivity : ComponentActivity() {
                         @Suppress("DEPRECATION")
                         window.navigationBarColor = navBarArgb
                         val controller = WindowCompat.getInsetsController(window, view)
-                        controller.isAppearanceLightStatusBars = selectedTheme.isLight
-                        controller.isAppearanceLightNavigationBars = selectedTheme.isLight
+                        controller.isAppearanceLightStatusBars = effectiveTheme.isLight
+                        controller.isAppearanceLightNavigationBars = effectiveTheme.isLight
                     }
                 }
 
@@ -113,93 +120,111 @@ class MainActivity : ComponentActivity() {
                         .imePadding(),
                     color = GymDarkBg
                 ) {
-                    val liveSession = activeLiveSession
-                    if (liveSession != null) {
-                        LiveWorkoutAssistantScreen(
-                            viewModel = vm,
-                            planId = liveSession.planId,
-                            planName = liveSession.planName,
-                            dayId = liveSession.dayId,
-                            fallbackDayName = liveSession.fallbackDayName,
-                            initialPersistedSession = liveSession,
-                            onExitSession = {
-                                vm.clearActiveLiveSession()
-                            }
-                        )
-                    } else {
-                        Scaffold(
-                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            containerColor = GymDarkBg,
-                            bottomBar = {
-                                NavigationBar(
-                                    containerColor = GymCardBg,
-                                    contentColor = GymTextPrimary,
-                                    windowInsets = WindowInsets(0, 0, 0, 0)
-                                ) {
-                                    BottomNavTab.entries.forEach { tab ->
-                                        val selected = currentTab == tab
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { currentTabName = tab.name },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = tab.icon,
-                                                    contentDescription = tab.label
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = tab.label,
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = GymOrange,
-                                                selectedTextColor = GymOrange,
-                                                indicatorColor = GymOrange.copy(alpha = 0.16f),
-                                                unselectedIconColor = GymTextSecondary,
-                                                unselectedTextColor = GymTextSecondary
-                                            )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val liveSession = activeLiveSession
+                        if (liveSession != null) {
+                            LiveWorkoutAssistantScreen(
+                                viewModel = vm,
+                                planId = liveSession.planId,
+                                planName = liveSession.planName,
+                                dayId = liveSession.dayId,
+                                fallbackDayName = liveSession.fallbackDayName,
+                                initialPersistedSession = liveSession,
+                                onExitSession = {
+                                    vm.clearActiveLiveSession()
+                                }
+                            )
+                        } else {
+                            Scaffold(
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                                containerColor = GymDarkBg,
+                                topBar = {
+                                    if (isChristmasSeason) {
+                                        ChristmasGarlandStrip(
+                                            modifier = Modifier
+                                                .background(GymDarkBg)
+                                                .padding(top = 2.dp)
                                         )
+                                    }
+                                },
+                                bottomBar = {
+                                    Column {
+                                        if (isChristmasSeason) {
+                                            HorizontalDivider(
+                                                thickness = 1.dp,
+                                                color = ChristmasGold.copy(alpha = 0.35f)
+                                            )
+                                        }
+                                        NavigationBar(
+                                            containerColor = GymCardBg,
+                                            contentColor = GymTextPrimary,
+                                            windowInsets = WindowInsets(0, 0, 0, 0)
+                                        ) {
+                                            BottomNavTab.entries.forEach { tab ->
+                                                val selected = currentTab == tab
+                                                NavigationBarItem(
+                                                    selected = selected,
+                                                    onClick = { currentTabName = tab.name },
+                                                    icon = {
+                                                        Icon(
+                                                            imageVector = tab.icon,
+                                                            contentDescription = tab.label
+                                                        )
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = tab.label,
+                                                            fontSize = 10.sp,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    },
+                                                    colors = NavigationBarItemDefaults.colors(
+                                                        selectedIconColor = if (isChristmasSeason) ChristmasGold else GymOrange,
+                                                        selectedTextColor = if (isChristmasSeason) ChristmasGold else GymOrange,
+                                                        indicatorColor = GymOrange.copy(alpha = if (isChristmasSeason) 0.24f else 0.16f),
+                                                        unselectedIconColor = GymTextSecondary,
+                                                        unselectedTextColor = GymTextSecondary
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            ) { innerPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(innerPadding)
+                                ) {
+                                    when (currentTab) {
+                                        BottomNavTab.HOME -> HomeWorkoutsScreen(
+                                            viewModel = vm,
+                                            onStartLiveWorkout = { plan, day, _ ->
+                                                vm.startOrResumeLiveWorkout(
+                                                    planId = plan?.id,
+                                                    planName = plan?.name ?: "Entrenamiento Libre",
+                                                    dayId = day.id,
+                                                    fallbackDayName = day.name
+                                                )
+                                            },
+                                            onNavigateToSettings = { currentTabName = BottomNavTab.SETTINGS.name }
+                                        )
+                                        BottomNavTab.FATIGUE -> MuscleFatigueScreen(viewModel = vm)
+                                        BottomNavTab.EXERCISES -> CatalogAndStatsScreen(viewModel = vm)
+                                        BottomNavTab.BODY -> MyBodyScreen(
+                                            viewModel = vm,
+                                            onNavigateToSettings = { currentTabName = BottomNavTab.SETTINGS.name }
+                                        )
+                                        BottomNavTab.SETTINGS -> SettingsScreen(viewModel = vm)
                                     }
                                 }
                             }
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding)
-                            ) {
-                                when (currentTab) {
-                                    BottomNavTab.HOME -> HomeWorkoutsScreen(
-                                        viewModel = vm,
-                                        onStartLiveWorkout = { plan, day, _ ->
-                                            vm.startOrResumeLiveWorkout(
-                                                planId = plan?.id,
-                                                planName = plan?.name ?: "Entrenamiento Libre",
-                                                dayId = day.id,
-                                                fallbackDayName = day.name
-                                            )
-                                        },
-                                        onNavigateToExplore = { currentTabName = BottomNavTab.EXPLORE.name },
-                                        onNavigateToSettings = { currentTabName = BottomNavTab.SETTINGS.name }
-                                    )
-                                    BottomNavTab.EXPLORE -> ExplorePrebuiltPlansScreen(
-                                        viewModel = vm,
-                                        onPlanImported = { currentTabName = BottomNavTab.HOME.name }
-                                    )
-                                    BottomNavTab.FATIGUE -> MuscleFatigueScreen(viewModel = vm)
-                                    BottomNavTab.EXERCISES -> CatalogAndStatsScreen(viewModel = vm)
-                                    BottomNavTab.BODY -> MyBodyScreen(
-                                        viewModel = vm,
-                                        onNavigateToSettings = { currentTabName = BottomNavTab.SETTINGS.name }
-                                    )
-                                    BottomNavTab.SETTINGS -> SettingsScreen(viewModel = vm)
-                                }
-                            }
+                        }
+
+                        if (isChristmasSeason) {
+                            ChristmasSnowfallOverlay(modifier = Modifier.fillMaxSize())
                         }
                     }
                 }

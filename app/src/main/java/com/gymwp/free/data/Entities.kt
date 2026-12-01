@@ -3,7 +3,7 @@ package com.gymwp.free.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-// Catálogo interno de 353 ejercicios y 57 planes
+// Catálogo interno de 353 ejercicios
 data class CatalogExercise(
     val id: Int,
     val name: String,
@@ -14,28 +14,6 @@ data class CatalogExercise(
     val defaultUnitType: Int = 0, // 0: Reps+Carga, 1: Reps, 2: Seg, 3: Min
     val equipment: List<String> = emptyList(),
     val gifAssetPath: String
-)
-
-data class PrebuiltPlan(
-    val id: Int,
-    val name: String,
-    val description: String,
-    val tags: List<Int> = emptyList(),
-    val days: List<PrebuiltDay> = emptyList()
-)
-
-data class PrebuiltDay(
-    val dayNumber: Int,
-    val name: String,
-    val exercises: List<PrebuiltExercise> = emptyList()
-)
-
-data class PrebuiltExercise(
-    val exerciseId: Int,
-    val sets: Int,
-    val reps: List<Int>,
-    val restSeconds: Int = 60,
-    val isBiSet: Boolean = false
 )
 
 // Entidades SQLite Multi-Usuario para Cheese WP

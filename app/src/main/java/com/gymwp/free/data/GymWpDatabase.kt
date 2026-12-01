@@ -46,7 +46,6 @@ abstract class GymWpDatabase : RoomDatabase() {
 
 object AssetCatalogRepository {
     private var cachedExercises: List<CatalogExercise>? = null
-    private var cachedPrebuiltPlans: List<PrebuiltPlan>? = null
 
     fun getExercises(context: Context): List<CatalogExercise> {
         cachedExercises?.let { return it }
@@ -55,19 +54,6 @@ object AssetCatalogRepository {
             val type = object : TypeToken<List<CatalogExercise>>() {}.type
             val list: List<CatalogExercise> = Gson().fromJson(json, type)
             cachedExercises = list
-            list
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    fun getPrebuiltPlans(context: Context): List<PrebuiltPlan> {
-        cachedPrebuiltPlans?.let { return it }
-        return try {
-            val json = context.assets.open("prebuilt_plans_es.json").bufferedReader().use { it.readText() }
-            val type = object : TypeToken<List<PrebuiltPlan>>() {}.type
-            val list: List<PrebuiltPlan> = Gson().fromJson(json, type)
-            cachedPrebuiltPlans = list
             list
         } catch (e: Exception) {
             emptyList()

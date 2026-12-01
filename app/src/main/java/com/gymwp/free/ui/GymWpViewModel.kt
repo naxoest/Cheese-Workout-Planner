@@ -11,6 +11,7 @@ import com.gymwp.free.domain.ProgressiveOverloadAdvisor
 import com.gymwp.free.domain.SmartWorkoutGenerator
 import com.gymwp.free.domain.WorkoutMetricsCalculator
 import com.gymwp.free.ui.theme.AppThemeOption
+import com.gymwp.free.ui.theme.ChristmasThemeConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -33,7 +34,6 @@ class GymWpViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = db.dao()
 
     val catalogExercises: List<CatalogExercise> = AssetCatalogRepository.getExercises(application)
-    val prebuiltPlans: List<PrebuiltPlan> = AssetCatalogRepository.getPrebuiltPlans(application)
     private val catalogMap: Map<Int, CatalogExercise> = catalogExercises.associateBy { it.id }
     @Volatile
     private var customCatalogMap: Map<Int, CatalogExercise> = emptyMap()
@@ -303,6 +303,7 @@ class GymWpViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAppTheme(theme: AppThemeOption) {
+        if (ChristmasThemeConfig.isChristmasSeason() || theme.isSeasonalOnly) return
         _selectedTheme.value = theme
         GoogleDriveBackupManager.saveThemeForUser(appContext, _activeUserId.value, theme.id)
         viewModelScope.launch(Dispatchers.IO) {
@@ -521,57 +522,6 @@ class GymWpViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             triggerAutoDriveSync()
-        }
-    }
-
-    fun importPrebuiltPlan(prebuilt: PrebuiltPlan, onImported: (Long) -> Unit = {}) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val uid = _activeUserId.value
-            val planId = dao.insertWorkoutPlan(
-                WorkoutPlanEntity(
-                    userId = uid,
-                    name = prebuilt.name,
-                    description = prebuilt.description,
-                    isCustomPeriodized = false,
-                    phaseNumber = 1,
-                    weeksDuration = 6,
-                    completedSessionsCount = 0,
-                    targetSessionsCount = (prebuilt.days.size.coerceAtLeast(3)) * 6,
-                    isActive = true
-                )
-            )
-            prebuilt.days.forEachIndexed { dIdx, pDay ->
-                val dayId = dao.insertWorkoutDay(
-                    WorkoutDayEntity(
-                        workoutPlanId = planId,
-                        name = pDay.name,
-                        colorIndex = dIdx % 10,
-                        orderIndex = dIdx
-                    )
-                )
-                pDay.exercises.forEachIndexed { eIdx, pEx ->
-                    val catEx = catalogMap[pEx.exerciseId]
-                    val unitType = catEx?.defaultUnitType ?: 0
-                    val sets = pEx.sets.coerceIn(1, 8)
-                    val repsList = if (pEx.reps.isNotEmpty()) pEx.reps else List(sets) { 10 }
-                    val loadsList = List(sets) { if (unitType == 0) "20" else "0" }
-                    dao.insertWorkoutExercise(
-                        WorkoutExerciseEntity(
-                            workoutDayId = dayId,
-                            exerciseId = pEx.exerciseId,
-                            setsCount = sets,
-                            repsPerSetCsv = repsList.joinToString(","),
-                            loadsPerSetCsv = loadsList.joinToString(","),
-                            unitType = unitType,
-                            restSeconds = pEx.restSeconds,
-                            isBiSet = pEx.isBiSet,
-                            orderIndex = eIdx
-                        )
-                    )
-                }
-            }
-            triggerAutoDriveSync()
-            launch(Dispatchers.Main) { onImported(planId) }
         }
     }
 
