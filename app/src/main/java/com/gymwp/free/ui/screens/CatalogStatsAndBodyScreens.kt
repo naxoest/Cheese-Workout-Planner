@@ -40,6 +40,8 @@ import com.gymwp.free.data.WorkoutDayScheduleCodec
 import com.gymwp.free.data.WorkoutReminderManager
 import com.gymwp.free.data.normalizeForSearch
 import com.gymwp.free.domain.BodyMetricsCalculator
+import com.gymwp.free.domain.ExerciseCatalogFilter
+import com.gymwp.free.domain.ExerciseFilterState
 import com.gymwp.free.domain.MuscleCatalog
 import com.gymwp.free.domain.ProgressiveOverloadAdvisor
 import com.gymwp.free.ui.CompletedExerciseLog
@@ -49,11 +51,13 @@ import com.gymwp.free.ui.components.AppThemeSelectorCard
 import com.gymwp.free.ui.components.AppUpdateCard
 import com.gymwp.free.ui.components.ConfirmDeleteDialog
 import com.gymwp.free.ui.components.CreateOrEditCustomExerciseDialog
+import com.gymwp.free.ui.components.EmptyExerciseFilterState
 import com.gymwp.free.ui.components.ExerciseDetailDialog
 import com.gymwp.free.ui.components.GoogleDriveSyncCard
 import com.gymwp.free.ui.components.ProgressionLineChart
 import com.gymwp.free.ui.components.StatMiniCard
 import com.gymwp.free.ui.components.UserSwitcherDialog
+import com.gymwp.free.ui.components.VisualMuscleFilterStrip
 import com.gymwp.free.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -65,11 +69,7 @@ import kotlin.math.roundToInt
 @Composable
 fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
     var activeSubTab by remember { mutableIntStateOf(0) } // 0: Catálogo + Personalizados, 1: Estadísticas
-    var search by remember { mutableStateOf("") }
-    var selectedMuscleId by remember { mutableStateOf<Int?>(null) }
-    var selectedEquipment by remember { mutableStateOf<String?>(null) }
-    var onlyFavorites by remember { mutableStateOf(false) }
-    var onlyCustom by remember { mutableStateOf(false) }
+    var filterState by remember { mutableStateOf(ExerciseFilterState()) }
     var showCreateCustomModal by remember { mutableStateOf(false) }
     var editingCustomExercise by remember { mutableStateOf<CatalogExercise?>(null) }
     var customExercisePendingDelete by remember { mutableStateOf<CatalogExercise?>(null) }
@@ -85,25 +85,15 @@ fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
     val finishedWorkouts by viewModel.finishedWorkouts.collectAsState()
     val allFinishedEx by viewModel.allFinishedExercises.collectAsState()
 
-    val equipmentOptions = remember {
-        listOf(
-            "Mancuernas", "Barra", "Aparato / Máquina", "Polea / Cable", "Máquina Smith",
-            "Peso Corporal", "Barra Fija", "Banco", "TRX / Suspensión", "Pelota Suiza", "Tobillera / Peso Libre"
-        )
-    }
+    val equipmentOptions = ExerciseCatalogFilter.STANDARD_EQUIPMENT_OPTIONS
 
-    val filteredCatalog = remember(
-        allCatalog, search, selectedMuscleId, selectedEquipment, onlyFavorites, onlyCustom, favorites
-    ) {
-        val q = search.normalizeForSearch()
-        allCatalog.filter { ex ->
-            val matchSearch = q.isBlank() || ex.name.normalizeForSearch().contains(q)
-            val matchMuscle = selectedMuscleId == null ||
-                (selectedMuscleId!! < ex.muscles.length && ex.muscles[selectedMuscleId!!] >= '2')
-            val matchEquip = selectedEquipment == null || ex.equipment.contains(selectedEquipment)
-            val matchFav = !onlyFavorites || favorites.contains(ex.id)
-            val matchCustom = !onlyCustom || ex.id >= 10000
-            matchSearch && matchMuscle && matchEquip && matchFav && matchCustom
+    val filteredCatalog by remember(allCatalog, filterState, favorites) {
+        derivedStateOf {
+            ExerciseCatalogFilter.filter(
+                catalog = allCatalog,
+                state = filterState,
+                favoriteIds = favorites
+            )
         }
     }
 
@@ -136,10 +126,10 @@ fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
-                        value = search,
-                        onValueChange = { search = it },
+                        value = filterState.searchQuery,
+                        onValueChange = { filterState = filterState.copy(searchQuery = it) },
                         placeholder = { Text("Buscar ejercicio o máquina...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -152,49 +142,22 @@ fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Add, contentDescription = "Crear ejercicio", modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Crear", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
 
-                // Muscle & Custom/Favorites filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = selectedMuscleId == null && !onlyCustom && !onlyFavorites,
-                        onClick = {
-                            selectedMuscleId = null
-                            onlyCustom = false
-                            onlyFavorites = false
-                        },
-                        label = { Text("Todos", fontSize = 11.sp) }
-                    )
-                    FilterChip(
-                        selected = onlyCustom,
-                        onClick = { onlyCustom = !onlyCustom },
-                        label = { Text("Mis Ejercicios", fontSize = 11.sp) }
-                    )
-                    FilterChip(
-                        selected = onlyFavorites,
-                        onClick = { onlyFavorites = !onlyFavorites },
-                        label = { Text("Favoritos", fontSize = 11.sp) }
-                    )
-                    MuscleCatalog.ALL_MUSCLES.forEach { m ->
-                        FilterChip(
-                            selected = selectedMuscleId == m.id,
-                            onClick = { selectedMuscleId = if (selectedMuscleId == m.id) null else m.id },
-                            label = { Text(m.nameEs, fontSize = 11.sp) }
-                        )
+                // Selector visual de grupos musculares (estilo Leap Fitness Group)
+                Spacer(Modifier.height(6.dp))
+                VisualMuscleFilterStrip(
+                    selectedMuscleId = filterState.selectedMuscleId,
+                    onSelectMuscle = { muscleId ->
+                        filterState = filterState.copy(selectedMuscleId = muscleId)
                     }
-                }
+                )
 
-                // Equipment filter chips
+                // Quick toggles (Custom, Favorites & Clear)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -202,32 +165,83 @@ fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = selectedEquipment == null,
-                        onClick = { selectedEquipment = null },
+                        selected = filterState.onlyCustom,
+                        onClick = { filterState = filterState.copy(onlyCustom = !filterState.onlyCustom) },
+                        label = { Text("Mis Ejercicios", fontSize = 11.sp) }
+                    )
+                    FilterChip(
+                        selected = filterState.onlyFavorites,
+                        onClick = { filterState = filterState.copy(onlyFavorites = !filterState.onlyFavorites) },
+                        label = { Text("Favoritos", fontSize = 11.sp) }
+                    )
+                    if (filterState.hasActiveFilters) {
+                        FilterChip(
+                            selected = false,
+                            onClick = { filterState = filterState.clearAll() },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Limpiar filtros",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            label = { Text("Limpiar", fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                // Filtros de equipamiento (formato texto/tipográfico)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = filterState.selectedEquipment == null,
+                        onClick = { filterState = filterState.copy(selectedEquipment = null) },
                         label = { Text("Todo Equipamiento", fontSize = 11.sp) }
                     )
                     equipmentOptions.forEach { eq ->
                         FilterChip(
-                            selected = selectedEquipment == eq,
-                            onClick = { selectedEquipment = if (selectedEquipment == eq) null else eq },
+                            selected = filterState.selectedEquipment == eq,
+                            onClick = {
+                                filterState = filterState.copy(
+                                    selectedEquipment = if (filterState.selectedEquipment == eq) null else eq
+                                )
+                            },
                             label = { Text(eq, fontSize = 11.sp) }
                         )
                     }
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filteredCatalog, key = { it.id }) { ex ->
-                    val primaryMuscles = (0..16)
-                        .filter { it < ex.muscles.length && ex.muscles[it] >= '2' }
-                        .joinToString(", ") { MuscleCatalog.getName(it) }
-                    val isCustom = ex.id >= 10000
+            if (filteredCatalog.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    EmptyExerciseFilterState(
+                        onClearFilters = { filterState = filterState.clearAll() }
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredCatalog, key = { it.id }) { ex ->
+                        val primaryMuscles = remember(ex.muscles) {
+                            (0..16)
+                                .filter { it < ex.muscles.length && ex.muscles[it] >= '2' }
+                                .joinToString(", ") { MuscleCatalog.getName(it) }
+                        }
+                        val isCustom = ex.id >= 10000
 
                     Card(
                         colors = CardDefaults.cardColors(containerColor = GymCardBg),
@@ -308,6 +322,7 @@ fun CatalogAndStatsScreen(viewModel: GymWpViewModel) {
                         }
                     }
                 }
+            }
             }
         } else {
             // Global Statistics, Bar Chart & Comparative Macro-Muscle Breakdown

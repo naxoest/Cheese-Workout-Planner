@@ -44,18 +44,22 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.gymwp.free.data.*
+import com.gymwp.free.domain.ExerciseCatalogFilter
+import com.gymwp.free.domain.ExerciseFilterState
 import com.gymwp.free.domain.MuscleCatalog
 import com.gymwp.free.domain.OverloadSuggestion
 import com.gymwp.free.domain.ProgressiveOverloadAdvisor
 import com.gymwp.free.domain.WorkoutMetricsCalculator
 import com.gymwp.free.ui.GymWpViewModel
 import com.gymwp.free.ui.components.AnimatedExerciseGif
-import com.gymwp.free.ui.components.AppThemeSelectorDialog
+import com.gymwp.free.ui.components.ChristmasSeasonBadge
 import com.gymwp.free.ui.components.ConfirmDeleteDialog
 import com.gymwp.free.ui.components.CreateOrEditCustomExerciseDialog
+import com.gymwp.free.ui.components.EmptyExerciseFilterState
 import com.gymwp.free.ui.components.ExerciseDetailDialog
 import com.gymwp.free.ui.components.GoogleDriveSyncDialog
 import com.gymwp.free.ui.components.UserSwitcherDialog
+import com.gymwp.free.ui.components.VisualMuscleFilterStrip
 import com.gymwp.free.ui.theme.*
 import java.util.Locale
 
@@ -63,7 +67,6 @@ import java.util.Locale
 fun HomeWorkoutsScreen(
     viewModel: GymWpViewModel,
     onStartLiveWorkout: (WorkoutPlanEntity?, WorkoutDayEntity, List<WorkoutExerciseEntity>) -> Unit,
-    onNavigateToExplore: () -> Unit,
     onNavigateToSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -84,7 +87,6 @@ fun HomeWorkoutsScreen(
     var showSmartWizard by remember { mutableStateOf(false) }
     var showFreestyleDialog by remember { mutableStateOf(false) }
     var showDriveSyncDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
     var showUserSwitcherDialog by remember { mutableStateOf(false) }
     var showNewPlanDialog by remember { mutableStateOf(false) }
     var showExportRoutineDialog by remember { mutableStateOf<WorkoutPlanEntity?>(null) }
@@ -164,12 +166,21 @@ fun HomeWorkoutsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Cheese WP",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = GymOrange
-                )
+                val isChristmasSeason = remember { ChristmasThemeConfig.isChristmasSeason() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Cheese WP",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = GymOrange
+                    )
+                    if (isChristmasSeason) {
+                        ChristmasSeasonBadge()
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -348,21 +359,16 @@ fun HomeWorkoutsScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Genera tu Plan Personalizado de 3 Fases (Adaptación, Hipertrofia y Fuerza) o explora el catálogo de 57 rutinas especializadas.",
+                        "Genera tu Plan Personalizado de 3 Fases (Adaptación, Hipertrofia y Fuerza) o importa una rutina para comenzar.",
                         color = GymTextSecondary,
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { showSmartWizard = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = GymOrange, contentColor = GymOnPrimary)
-                        ) {
-                            Text("Generar Plan 3 Fases", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(onClick = onNavigateToExplore) {
-                            Text("Ver 57 Planes", color = GymOrange)
-                        }
+                    Button(
+                        onClick = { showSmartWizard = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = GymOrange, contentColor = GymOnPrimary)
+                    ) {
+                        Text("Generar Plan 3 Fases", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { showImportRoutineDialog = true }) {
@@ -1350,13 +1356,6 @@ fun HomeWorkoutsScreen(
         )
     }
 
-    if (showThemeDialog) {
-        AppThemeSelectorDialog(
-            viewModel = viewModel,
-            onDismiss = { showThemeDialog = false }
-        )
-    }
-
     if (showUserSwitcherDialog) {
         UserSwitcherDialog(
             viewModel = viewModel,
@@ -2082,28 +2081,20 @@ fun ExercisePickerModal(
     onSelectExercise: (CatalogExercise) -> Unit
 ) {
     val catalog by viewModel.allAvailableExercises.collectAsState()
-    var search by remember { mutableStateOf("") }
-    var selectedMuscle by remember(initialMuscleFilter) { mutableStateOf(initialMuscleFilter) }
-    var selectedEquipment by remember { mutableStateOf<String?>(null) }
-    var onlyCustom by remember { mutableStateOf(false) }
+    var filterState by remember(initialMuscleFilter) {
+        mutableStateOf(ExerciseFilterState(selectedMuscleId = initialMuscleFilter))
+    }
     var showCreateCustomModal by remember { mutableStateOf(false) }
 
-    val equipmentOptions = remember {
-        listOf(
-            "Mancuernas", "Barra", "Aparato / Máquina", "Polea / Cable", "Máquina Smith",
-            "Peso Corporal", "Barra Fija", "Banco", "TRX / Suspensión", "Pelota Suiza", "Tobillera / Peso Libre"
-        )
-    }
+    val equipmentOptions = ExerciseCatalogFilter.STANDARD_EQUIPMENT_OPTIONS
 
-    val filtered = remember(catalog, search, selectedMuscle, selectedEquipment, onlyCustom, excludeExerciseIds) {
-        val queryNorm = search.normalizeForSearch()
-        catalog.filter { ex ->
-            val notExcluded = ex.id !in excludeExerciseIds
-            val matchesQuery = queryNorm.isBlank() || ex.name.normalizeForSearch().contains(queryNorm)
-            val matchesMuscle = selectedMuscle == null || (selectedMuscle!! < ex.muscles.length && ex.muscles[selectedMuscle!!] >= '2')
-            val matchesEquip = selectedEquipment == null || ex.equipment.contains(selectedEquipment)
-            val matchesCustom = !onlyCustom || ex.id >= 10000
-            notExcluded && matchesQuery && matchesMuscle && matchesEquip && matchesCustom
+    val filtered by remember(catalog, filterState, excludeExerciseIds) {
+        derivedStateOf {
+            ExerciseCatalogFilter.filter(
+                catalog = catalog,
+                state = filterState,
+                excludeExerciseIds = excludeExerciseIds
+            )
         }
     }
 
@@ -2187,14 +2178,23 @@ fun ExercisePickerModal(
                 Spacer(Modifier.height(8.dp))
 
                 OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
+                    value = filterState.searchQuery,
+                    onValueChange = { filterState = filterState.copy(searchQuery = it) },
                     placeholder = { Text("Buscar ejercicio o máquina...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
+
+                // Selector visual de grupos musculares (estilo Leap Fitness Group)
+                VisualMuscleFilterStrip(
+                    selectedMuscleId = filterState.selectedMuscleId,
+                    onSelectMuscle = { muscleId ->
+                        filterState = filterState.copy(selectedMuscleId = muscleId)
+                    }
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2202,26 +2202,27 @@ fun ExercisePickerModal(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = selectedMuscle == null && !onlyCustom,
-                        onClick = {
-                            selectedMuscle = null
-                            onlyCustom = false
-                        },
-                        label = { Text("Todos", fontSize = 11.sp) }
-                    )
-                    FilterChip(
-                        selected = onlyCustom,
-                        onClick = { onlyCustom = !onlyCustom },
+                        selected = filterState.onlyCustom,
+                        onClick = { filterState = filterState.copy(onlyCustom = !filterState.onlyCustom) },
                         label = { Text("Mis Ejercicios", fontSize = 11.sp) }
                     )
-                    MuscleCatalog.ALL_MUSCLES.forEach { m ->
+                    if (filterState.hasActiveFilters) {
                         FilterChip(
-                            selected = selectedMuscle == m.id,
-                            onClick = { selectedMuscle = if (selectedMuscle == m.id) null else m.id },
-                            label = { Text(m.nameEs, fontSize = 11.sp) }
+                            selected = false,
+                            onClick = { filterState = filterState.clearAll() },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Limpiar filtros",
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            label = { Text("Limpiar", fontSize = 11.sp) }
                         )
                     }
                 }
+
+                // Filtros de equipamiento en formato texto/tipográfico
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2229,60 +2230,83 @@ fun ExercisePickerModal(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = selectedEquipment == null,
-                        onClick = { selectedEquipment = null },
+                        selected = filterState.selectedEquipment == null,
+                        onClick = { filterState = filterState.copy(selectedEquipment = null) },
                         label = { Text("Todo Equipamiento", fontSize = 11.sp) }
                     )
                     equipmentOptions.forEach { eq ->
                         FilterChip(
-                            selected = selectedEquipment == eq,
-                            onClick = { selectedEquipment = if (selectedEquipment == eq) null else eq },
+                            selected = filterState.selectedEquipment == eq,
+                            onClick = {
+                                filterState = filterState.copy(
+                                    selectedEquipment = if (filterState.selectedEquipment == eq) null else eq
+                                )
+                            },
                             label = { Text(eq, fontSize = 11.sp) }
                         )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filtered, key = { it.id }) { ex ->
-                        val primaryMuscles = (0..16)
-                            .filter { it < ex.muscles.length && ex.muscles[it] >= '2' }
-                            .joinToString(", ") { MuscleCatalog.getName(it) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(GymSurfaceElevated, RoundedCornerShape(12.dp))
-                                .clickable { onSelectExercise(ex) }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AnimatedExerciseGif(
-                                gifAssetPath = ex.gifAssetPath,
-                                contentDescription = ex.name,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = ex.name,
-                                        color = GymTextPrimary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp
-                                    )
-                                    if (ex.id >= 10000) {
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Propio", color = GymOrange, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                    }
-                                }
-                                if (primaryMuscles.isNotBlank()) {
-                                    Text(primaryMuscles, color = GymOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                Text(ex.equipment.joinToString(" • "), color = GymTextSecondary, fontSize = 11.sp)
+                if (filtered.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyExerciseFilterState(
+                            onClearFilters = { filterState = filterState.clearAll() }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filtered, key = { it.id }) { ex ->
+                            val primaryMuscles = remember(ex.muscles) {
+                                (0..16)
+                                    .filter { it < ex.muscles.length && ex.muscles[it] >= '2' }
+                                    .joinToString(", ") { MuscleCatalog.getName(it) }
                             }
-                            Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = GymOrange)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(GymSurfaceElevated, RoundedCornerShape(12.dp))
+                                    .clickable { onSelectExercise(ex) }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AnimatedExerciseGif(
+                                    gifAssetPath = ex.gifAssetPath,
+                                    contentDescription = ex.name,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = ex.name,
+                                            color = GymTextPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp
+                                        )
+                                        if (ex.id >= 10000) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Propio", color = GymOrange, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    }
+                                    if (primaryMuscles.isNotBlank()) {
+                                        Text(primaryMuscles, color = GymOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Text(ex.equipment.joinToString(" • "), color = GymTextSecondary, fontSize = 11.sp)
+                                }
+                                Icon(
+                                    Icons.Default.CheckCircleOutline,
+                                    contentDescription = "Seleccionar ${ex.name}",
+                                    tint = GymOrange
+                                )
+                            }
                         }
                     }
                 }

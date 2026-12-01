@@ -44,6 +44,7 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.gymwp.free.R
 import com.gymwp.free.data.AppUpdateManager
@@ -63,19 +64,37 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private object GifImageLoaderSingleton {
+    @Volatile
+    private var instance: ImageLoader? = null
+
+    fun get(context: android.content.Context): ImageLoader {
+        return instance ?: synchronized(this) {
+            instance ?: ImageLoader.Builder(context.applicationContext)
+                .components {
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        add(ImageDecoderDecoder.Factory())
+                    } else {
+                        add(GifDecoder.Factory())
+                    }
+                }
+                .memoryCache {
+                    MemoryCache.Builder(context.applicationContext)
+                        .maxSizePercent(0.20)
+                        .build()
+                }
+                .crossfade(true)
+                .build()
+                .also { instance = it }
+        }
+    }
+}
+
 @Composable
 fun rememberGifImageLoader(): ImageLoader {
     val context = LocalContext.current
-    return remember(context) {
-        ImageLoader.Builder(context)
-            .components {
-                if (Build.VERSION.SDK_INT >= 28) {
-                    add(ImageDecoderDecoder.Factory())
-                } else {
-                    add(GifDecoder.Factory())
-                }
-            }
-            .build()
+    return remember(context.applicationContext) {
+        GifImageLoaderSingleton.get(context)
     }
 }
 
@@ -87,11 +106,18 @@ fun AnimatedExerciseGif(
     contentScale: ContentScale = ContentScale.Fit
 ) {
     val isLocalPhoto = gifAssetPath.startsWith("file://") || gifAssetPath.startsWith("/")
-    val localFile = remember(gifAssetPath) {
-        if (isLocalPhoto) File(gifAssetPath.removePrefix("file://")) else null
+    val localFileInfo = remember(gifAssetPath) {
+        if (isLocalPhoto) {
+            val file = File(gifAssetPath.removePrefix("file://"))
+            file to file.exists()
+        } else {
+            null to false
+        }
     }
+    val localFile = localFileInfo.first
+    val localFileExists = localFileInfo.second
 
-    if (gifAssetPath.isBlank() || (isLocalPhoto && localFile?.exists() != true)) {
+    if (gifAssetPath.isBlank() || (isLocalPhoto && !localFileExists)) {
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(12.dp))
@@ -113,19 +139,24 @@ fun AnimatedExerciseGif(
 
     val context = LocalContext.current
     val imageLoader = rememberGifImageLoader()
-    val modelData: Any = if (isLocalPhoto && localFile != null) {
-        localFile
-    } else {
-        "file:///android_asset/$gifAssetPath"
+    val modelData: Any = remember(gifAssetPath, localFile) {
+        if (isLocalPhoto && localFile != null) {
+            localFile
+        } else {
+            "file:///android_asset/$gifAssetPath"
+        }
+    }
+    val imageRequest = remember(context, modelData) {
+        ImageRequest.Builder(context)
+            .data(modelData)
+            .crossfade(true)
+            .build()
     }
     val effectiveScale = if (isLocalPhoto) ContentScale.Crop else contentScale
     val bgColor = if (isLocalPhoto) GymSurfaceElevated else Color.White
 
     AsyncImage(
-        model = ImageRequest.Builder(context)
-            .data(modelData)
-            .crossfade(true)
-            .build(),
+        model = imageRequest,
         imageLoader = imageLoader,
         contentDescription = contentDescription,
         contentScale = effectiveScale,
@@ -896,32 +927,20 @@ fun CreateOrEditCustomExerciseDialog(
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MuscleCatalog.ALL_MUSCLES.forEach { m ->
-                            val isPrim = primaryMuscles.contains(m.id)
-                            FilterChip(
-                                selected = isPrim,
-                                onClick = {
-                                    if (isPrim && primaryMuscles.size > 1) {
-                                        primaryMuscles.remove(m.id)
-                                    } else if (!isPrim) {
-                                        primaryMuscles.add(m.id)
-                                        secondaryMuscles.remove(m.id)
-                                    }
-                                },
-                                label = { Text(m.nameEs, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = FatigueRed.copy(alpha = 0.85f),
-                                    selectedLabelColor = Color.White
-                                )
-                            )
+                    VisualMuscleMultiSelector(
+                        selectedMuscleIds = primaryMuscles.toSet(),
+                        accentColor = FatigueRed,
+                        tagPrefix = "primary_muscle",
+                        onToggleMuscle = { muscleId ->
+                            val isPrim = primaryMuscles.contains(muscleId)
+                            if (isPrim && primaryMuscles.size > 1) {
+                                primaryMuscles.remove(muscleId)
+                            } else if (!isPrim) {
+                                primaryMuscles.add(muscleId)
+                                secondaryMuscles.remove(muscleId)
+                            }
                         }
-                    }
+                    )
 
                     Text(
                         "Músculos Secundarios (Opcional):",
@@ -929,26 +948,19 @@ fun CreateOrEditCustomExerciseDialog(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MuscleCatalog.ALL_MUSCLES.forEach { m ->
-                            val isSec = secondaryMuscles.contains(m.id)
-                            val isPrim = primaryMuscles.contains(m.id)
-                            if (!isPrim) {
-                                FilterChip(
-                                    selected = isSec,
-                                    onClick = {
-                                        if (isSec) secondaryMuscles.remove(m.id) else secondaryMuscles.add(m.id)
-                                    },
-                                    label = { Text(m.nameEs, fontSize = 12.sp) }
-                                )
+                    VisualMuscleMultiSelector(
+                        selectedMuscleIds = secondaryMuscles.toSet(),
+                        excludedMuscleIds = primaryMuscles.toSet(),
+                        accentColor = GymOrange,
+                        tagPrefix = "secondary_muscle",
+                        onToggleMuscle = { muscleId ->
+                            if (secondaryMuscles.contains(muscleId)) {
+                                secondaryMuscles.remove(muscleId)
+                            } else {
+                                secondaryMuscles.add(muscleId)
                             }
                         }
-                    }
+                    )
 
                     OutlinedTextField(
                         value = notes,
@@ -1002,84 +1014,172 @@ fun CreateOrEditCustomExerciseDialog(
 }
 
 /**
- * Theme Selector Card & Dialog (5 Official Cheese WP Themes)
+ * Theme Selector Card & Dialog (5 Official Cheese WP Themes, locked to Christmas during holidays)
  */
 @Composable
 fun AppThemeSelectorCard(viewModel: GymWpViewModel) {
     val currentTheme by viewModel.selectedTheme.collectAsState()
+    val isChristmasActive = remember { ChristmasThemeConfig.isChristmasSeason() }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = GymCardBg),
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isChristmasActive) {
+                    Modifier.border(1.dp, ChristmasGold.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Palette, contentDescription = null, tint = GymOrange)
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Tema de Cheese WP",
-                        color = GymTextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp
-                    )
-                    Text(
-                        text = "Actual: ${currentTheme.displayName}",
-                        color = GymTextSecondary,
-                        fontSize = 12.sp
+            if (isChristmasActive) {
+                val xmas = AppThemeOption.CHRISTMAS
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AcUnit, contentDescription = null, tint = ChristmasGold)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Tema Navideño Activo",
+                                color = GymTextPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "Edición especial de temporada",
+                                color = ChristmasGold,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Tema bloqueado por temporada",
+                        tint = GymTextSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
 
-            AppThemeOption.entries.forEach { option ->
-                val selected = option == currentTheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) GymOrange.copy(alpha = 0.16f) else GymSurfaceElevated)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) GymOrange else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clickable { viewModel.setAppTheme(option) }
+                        .background(GymOrange.copy(alpha = 0.16f))
+                        .border(1.5.dp, ChristmasGold.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        // Color Swatch Preview (Bg + Primary + Secondary)
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                .border(1.dp, ChristmasGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         ) {
-                            Box(Modifier.size(16.dp, 28.dp).background(option.previewBg))
-                            Box(Modifier.size(16.dp, 28.dp).background(option.previewPrimary))
-                            Box(Modifier.size(16.dp, 28.dp).background(option.previewSecondary))
+                            Box(Modifier.size(16.dp, 28.dp).background(xmas.previewBg))
+                            Box(Modifier.size(16.dp, 28.dp).background(xmas.previewPrimary))
+                            Box(Modifier.size(16.dp, 28.dp).background(xmas.previewSecondary))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = option.displayName,
+                                text = xmas.displayName,
                                 color = GymTextPrimary,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp
                             )
                             Text(
-                                text = option.subtitle,
+                                text = xmas.subtitle,
                                 color = GymTextSecondary,
                                 fontSize = 11.sp
                             )
                         }
                     }
-                    if (selected) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Seleccionado", tint = GymOrange)
+                    Icon(Icons.Default.CheckCircle, contentDescription = "Activo", tint = ChristmasGold)
+                }
+
+                Text(
+                    text = "El diseño navideño está activo de forma obligatoria durante las fiestas. Cuando termine la Navidad, tus temas volverán automáticamente a la normalidad.",
+                    color = GymTextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Palette, contentDescription = null, tint = GymOrange)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Tema de Cheese WP",
+                            color = GymTextPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Actual: ${currentTheme.displayName}",
+                            color = GymTextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                AppThemeOption.selectableEntries.forEach { option ->
+                    val selected = option == currentTheme
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) GymOrange.copy(alpha = 0.16f) else GymSurfaceElevated)
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) GymOrange else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { viewModel.setAppTheme(option) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            // Color Swatch Preview (Bg + Primary + Secondary)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color.Gray.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            ) {
+                                Box(Modifier.size(16.dp, 28.dp).background(option.previewBg))
+                                Box(Modifier.size(16.dp, 28.dp).background(option.previewPrimary))
+                                Box(Modifier.size(16.dp, 28.dp).background(option.previewSecondary))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = option.displayName,
+                                    color = GymTextPrimary,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = option.subtitle,
+                                    color = GymTextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        if (selected) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Seleccionado", tint = GymOrange)
+                        }
                     }
                 }
             }
